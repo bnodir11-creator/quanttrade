@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>MT5 Trading Panel</title>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <style>
+    body {
+      background-color: #0f172a;
+      color: #f1f5f9;
+      font-family: "Segoe UI", sans-serif;
+    }
+    .info-bar {
+      background: #1e293b;
+      padding: 6px 12px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      border-bottom: 1px solid #334155;
+    }
+    .info-label {
+      font-weight: 500;
+      margin-right: 4px;
+      color: #93c5fd;
+    }
+    .tradingview-widget-container {
+      flex: 1;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen">
+
+  <!-- Первая строка: баланс -->
+  <div class="info-bar">
+    <div><span class="info-label">Баланс:</span> <span id="balance">10000</span> USD</div>
+    <div><span class="info-label">Средства:</span> <span id="equity">10000</span> USD</div>
+    <div><span class="info-label">Своб. маржа:</span> <span id="margin">9800</span> USD</div>
+    <div><span class="info-label">Прибыль:</span> <span id="profit">+200</span> USD</div>
+  </div>
+
+  <!-- Вторая строка: сделки -->
+  <div class="info-bar">
+    <div><span class="info-label">Инструмент:</span> <span id="symbol">BTCUSD</span></div>
+    <div><span class="info-label">Позиций:</span> <span id="positions">2</span></div>
+    <div><span class="info-label">Объем:</span> <span id="volume">0.04</span> лота</div>
+  </div>
+
+  <!-- TradingView график -->
+  <div class="tradingview-widget-container">
+    <div id="tradingview_chart"></div>
+  </div>
+
+  <!-- Кнопки -->
+  <div class="p-4 flex justify-center space-x-4 bg-gray-800 border-t border-gray-700">
+    <button class="px-4 py-2 bg-green-600 hover:bg-green-700 rounded-lg">Купить</button>
+    <button class="px-4 py-2 bg-red-600 hover:bg-red-700 rounded-lg">Продать</button>
+    <button class="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg">Закрыть все</button>
+    <button class="px-4 py-2 bg-yellow-600 hover:bg-yellow-700 rounded-lg">Стоп</button>
+    <button class="px-4 py-2 bg-gray-600 hover:bg-gray-700 rounded-lg">Настройки</button>
+    <button class="px-4 py-2 bg-purple-600 hover:bg-purple-700 rounded-lg">История</button>
+  </div>
+
+  <!-- TradingView Script -->
+  <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+  <script type="text/javascript">
+    new TradingView.widget({
+      "width": "100%",
+      "height": "100%",
+      "symbol": "BINANCE:BTCUSDT",
+      "interval": "15",
+      "timezone": "Etc/UTC",
+      "theme": "dark",
+      "style": "1",
+      "locale": "ru",
+      "toolbar_bg": "#1e222d",
+      "enable_publishing": false,
+      "allow_symbol_change": true,
+      "hide_top_toolbar": false,
+      "hide_legend": false,
+      "save_image": false,
+      "container_id": "tradingview_chart"
+    });
+  </script>
+
+</body>
+</html>
+<script>
+(function(){
+  // утилиты форматирования
+  const $ = (id)=>document.getElementById(id);
+  const set = (id, v)=>{ const el=$(id); if(el) el.textContent = v==null?'—':(typeof v==='number'? v.toLocaleString(): v); };
+
+  // подключаемся к SSE /stream
+  const es = new EventSource('/stream');
+  es.onopen  = ()=>console.log('[SSE] connected');
+  es.onerror = (e)=>console.log('[SSE] error', e);
+  es.onmessage = (e)=>{
+    try{
+      const {event, data} = JSON.parse(e.data);
+      if(event === 'metrics'){
+        // ожидаем такие поля в payload:
+        // balance, equity, margin, profit, symbol, positions, volume
+        set('balance',    data.balance);
+        set('equity',     data.equity);
+        set('margin',     data.margin);
+        set('profit',     data.profit);
+        set('symbol',     data.symbol);
+        set('positions',  data.positions);
+        set('volume',     data.volume);
+      }
+    }catch(err){
+      console.warn('SSE parse error', err);
+    }
+  };
+})();
+</script>
