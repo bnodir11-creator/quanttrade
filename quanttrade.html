@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Trading Bot — Online Dashboard</title>
+  <style>
+    :root { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial; }
+    body { margin: 0; background:#0b0f17; color:#e6edf3; }
+    header { padding:16px 24px; border-bottom:1px solid #1f2633; display:flex; justify-content:space-between; align-items:center;}
+    .grid { display:grid; gap:12px; grid-template-columns: repeat(4, minmax(220px, 1fr)); padding:16px; }
+    .card { background:#121926; border:1px solid #1f2633; border-radius:12px; padding:14px; }
+    .kpi { font-size:12px; color:#9fb0c0; margin-bottom:6px; }
+    .val { font-weight:700; font-size:22px; }
+    .good { color:#41c46e; } .bad{ color:#ff6161; } .muted{ color:#9fb0c0; }
+    table { width:100%; border-collapse: collapse; font-size:14px; }
+    th, td { padding:8px; border-bottom:1px solid #1f2633; text-align:left; }
+    .log { height:160px; overflow:auto; background:#0d1420; border:1px solid #1f2633; border-radius:8px; padding:8px; font:12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+    .pill { padding:2px 8px; border-radius:999px; background:#0d1420; border:1px solid #273347; font-size:12px; color:#9fb0c0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h3 style="margin:0">Trading Bot Dashboard</h3>
+    <div id="conn" class="pill">подключение…</div>
+  </header>
+
+  <!-- KPI блоки: «отдельно установленные места» заполняем по ID -->
+  <section class="grid">
+    <div class="card"><div class="kpi">Баланс</div><div id="balance" class="val">—</div></div>
+    <div class="card"><div class="kpi">Эквити</div><div id="equity" class="val">—</div></div>
+    <div class="card"><div class="kpi">Открытых позиций</div><div id="open_positions" class="val">—</div></div>
+    <div class="card"><div class="kpi">Закрытых сегодня</div><div id="closed_today" class="val">—</div></div>
+
+    <div class="card"><div class="kpi">P/L сегодня (нетто)</div><div id="pnl_net" class="val">—</div></div>
+    <div class="card"><div class="kpi">Прибыль сегодня (брутто)</div><div id="profit_today" class="val good">—</div></div>
+    <div class="card"><div class="kpi">Убыток сегодня (брутто)</div><div id="loss_today" class="val bad">—</div></div>
+    <div class="card"><div class="kpi">Win-rate сегодня</div><div id="win_rate" class="val">—</div></div>
+  </section>
+
+  <section class="card" style="margin: 0 16px;">
+    <div class="kpi">Последние сделки</div>
+    <table>
+      <thead>
+        <tr>
+          <th>Время</th><th>Символ</th><th>Сторона</th><th>Лот</th><th>Цена</th><th>SL</th><th>TP</th><th>Результат</th>
+        </tr>
+      </thead>
+      <tbody id="trades_tbody">
+        <!-- строки будем добавлять сюда -->
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card" style="margin: 16px;">
+    <div class="kpi">Логи</div>
+    <div id="logbox" class="log"></div>
+  </section>
+
+<script>
+function fmt(n, d=2){ if(n===null||n===undefined) return "—"; const x=Number(n); return isFinite(x)? x.toLocaleString(undefined,{maximumFractionDigits:d}) : String(n);}
+function set(id, val, d=2){ const el=document.getElementById(id); if(!el) return; el.textContent = fmt(val,d); }
+
+function pushLog(line){
+  const box = document.getElementById('logbox');
+  const p = document.createElement('div');
+  p.textContent = line;
+  box.appendChild(p);
+  box.scrollTop = box.scrollHeight;
+}
+
+function addTradeRow(t){
+  const tb = document.getElementById('trades_tbody');
+  const tr = document.createElement('tr');
+  const cells = [
+    t.time || "—", t.symbol || "—", t.side || "—",
+    fmt(t.lot,2), fmt(t.price,5), fmt(t.sl,5), fmt(t.tp,5),
+    (t.pnl!==undefined && t.pnl!==null) ? ((t.pnl>=0?"+":"") + fmt(t.pnl,2)) : "—"
+  ];
+  for(const c of cells){
+    const td = document.createElement('td'); td.textContent = c; tr.appendChild(td);
+  }
+  tb.prepend(tr);
+}
+
+// Подключение к SSE
+const conn = document.getElementById('conn');
+const es = new EventSource('/stream');
+es.onopen = ()=> conn.textContent = "online";
+es.onerror = ()=> conn.textContent = "offline";
+es.onmessage = (e)=>{
+  try{
+    const msg = JSON.parse(e.data);
+    const evt = msg.event;
+    const data = msg.data || {};
+    if(evt === "metrics"){
+      // Проставляем метрики по ID — это «отдельно установленные места»
+      set('balance', data.balance);
+      set('equity', data.equity);
+      set('open_positions', data.open_positions, 0);
+      set('closed_today', data.closed_today, 0);
+      set('profit_today', data.profit_today);
+      set('loss_today', data.loss_today);
+      set('pnl_net', data.pnl_net);
+      set('win_rate', data.win_rate, 1);
+
+      // Если пришла последняя сделка — добавим строку
+      if(data.last_trade){ addTradeRow(data.last_trade); }
+    } else if(evt === "log"){
+      const line = data.line || JSON.stringify(data);
+      pushLog(line);
+    }
+  }catch(err){
+    pushLog("parse error: "+String(err));
+  }
+};
+</script>
+</body>
+</html>
